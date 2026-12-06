@@ -1,0 +1,10 @@
+{
+  "contracts/Voting.sol": {
+    "__sources__": {
+      "contracts/Voting.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.24;\r\n\r\ncontract Voting {\r\n    // Available voting options\r\n    string[] public options;\r\n\r\n    // Number of votes for each option\r\n    mapping(uint => uint) public votes;\r\n\r\n    // Tracks whether an address has already voted\r\n    mapping(address => bool) public hasVoted;\r\n\r\n    // Event emitted whenever someone votes\r\n    event Voted(address voter, uint optionIndex);\r\n\r\n    // Constructor: executed once when the contract is deployed\r\n    constructor() {\r\n        options.push(\"Java\");\r\n        options.push(\"Python\");\r\n        options.push(\"JavaScript\");\r\n    }\r\n\r\n    // Submit a vote\r\n    function vote(uint optionIndex) public {\r\n        // Check that the user hasn't voted before\r\n        require(!hasVoted[msg.sender], \"You have already voted\");\r\n\r\n        // Check that the selected option exists\r\n        require(optionIndex < options.length, \"Invalid option\");\r\n\r\n        // Mark this address as having voted\r\n        hasVoted[msg.sender] = true;\r\n\r\n        // Increase the selected option's vote count\r\n        votes[optionIndex]++;\r\n\r\n        // Emit an event\r\n        emit Voted(msg.sender, optionIndex);\r\n    }\r\n\r\n    // Return all voting options\r\n    function getOptions() public view returns (string[] memory) {\r\n        return options;\r\n    }\r\n\r\n    // Return the results of the poll\r\n    function getResults() public view returns (uint[] memory) {\r\n        uint[] memory results = new uint[](options.length);\r\n\r\n        for (uint i = 0; i < options.length; i++) {\r\n            results[i] = votes[i];\r\n        }\r\n\r\n        return results;\r\n    }\r\n}\r\n",
+        "file": "contracts/Voting.sol"
+      }
+    }
+  }
+}
