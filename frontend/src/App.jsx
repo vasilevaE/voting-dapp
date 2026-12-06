@@ -8,96 +8,80 @@ import {
 } from "./contract";
 
 function App() {
-  const options = ["Java", "Python", "JavaScript"];
-
-  const [selectedOption, setSelectedOption] = useState("");
   const [walletAddress, setWalletAddress] = useState("");
   const [walletError, setWalletError] = useState("");
-  const [results, setResults] = useState({
-    Java: 0,
-    Python: 0,
-    JavaScript: 0,
-  });
-  const [hasVoted, setHasVoted] = useState(false);
+  const [polls, setPolls] = useState([]);
+  const [selectedOptions, setSelectedOptions] = useState({});
+  const [votedPolls, setVotedPolls] = useState({});
   const [loading, setLoading] = useState(false);
+  const [creatingPoll, setCreatingPoll] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
-  async function loadResults() {
+  const [newTitle, setNewTitle] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [newOptions, setNewOptions] = useState(["", ""]);
+  const [newEndTime, setNewEndTime] = useState("");
+
+  async function loadPolls(address = walletAddress) {
     try {
       const provider = getProvider();
       const contract = getContract(provider);
-      const blockchainResults = await contract.getResults();
 
-      setResults({
-        Java: Number(blockchainResults[0]),
-        Python: Number(blockchainResults[1]),
-        JavaScript: Number(blockchainResults[2]),
+      const count = Number(await contract.getPollCount());
+      const loadedPolls = [];
+
+      for (let i = 0; i < count; i++) {
+        const pollData = await contract.getPoll(i);
+        const resultsData = await contract.getResults(i);
+
+        const poll = {
+          id: Number(pollData.id ?? pollData[0]),
+          title: pollData.title ?? pollData[1],
+          description: pollData.description ?? pollData[2],
+          options: Array.from(pollData.options ?? pollData[3]),
+          creator: pollData.creator ?? pollData[4],
+          endTime: Number(pollData.endTime ?? pollData[5]),
+          totalVotes: Number(pollData.totalVotes ?? pollData[6]),
+          results: Array.from(resultsData).map(Number),
+          hasVoted: false,
+        };
+
+        if (address) {
+          poll.hasVoted = await contract.hasVoted(i, address);
+        }
+
+        loadedPolls.push(poll);
+      }
+
+      setPolls(loadedPolls);
+
+      const votingStatus = {};
+      loadedPolls.forEach((poll) => {
+        votingStatus[poll.id] = poll.hasVoted;
       });
+      setVotedPolls(votingStatus);
     } catch (error) {
-      console.error("Could not load results:", error);
-    }
-  }
-
-  async function checkIfVoted(address) {
-    try {
-      const contract = await getContractWithSigner();
-      const voted = await contract.hasVoted(address);
-      setHasVoted(voted);
-    } catch (error) {
-      console.error("Could not check voting status:", error);
+      console.error("Could not load polls:", error);
     }
   }
 
   useEffect(() => {
-    loadResults();
+    loadPolls();
+
+    if (!window.ethereum) return;
+
+    const handleAccountsChanged = async (accounts) => {
+      const address = accounts.length > 0 ? accounts[0] : "";
+      setWalletAddress(address);
+      await loadPolls(address);
+    };
+
+    window.ethereum.on("accountsChanged", handleAccountsChanged);
+
+    return () => {
+      window.ethereum.removeListener("accountsChanged", handleAccountsChanged);
+    };
   }, []);
-
-  async function handleVote() {
-    try {
-      if (!walletAddress) {
-        alert("Please connect your wallet first!");
-        return;
-      }
-
-      if (!selectedOption) {
-        alert("Please select an option first!");
-        return;
-      }
-
-      if (hasVoted) {
-        alert("You have already voted!");
-        return;
-      }
-
-      setLoading(true);
-
-      const contract = await getContractWithSigner();
-      const optionIndex = options.indexOf(selectedOption);
-      const transaction = await contract.vote(optionIndex);
-
-      console.log("Transaction sent:", transaction.hash);
-      await transaction.wait();
-
-      setHasVoted(true);
-      setSelectedOption("");
-
-      await loadResults();
-
-      alert("Your vote was submitted successfully!");
-    } catch (error) {
-      console.error("Voting failed:", error);
-
-      const message = error.shortMessage || error.reason || error.message || "";
-
-      if (message.toLowerCase().includes("already voted")) {
-        setHasVoted(true);
-        alert("You have already voted!");
-      } else {
-        alert("Voting failed. Check the console for details.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function handleConnectWallet() {
     try {
@@ -105,8 +89,7 @@ function App() {
 
       const { address } = await connectWallet();
       setWalletAddress(address);
-
-      await checkIfVoted(address);
+      await loadPolls(address);
 
       console.log("Wallet connected:", address);
     } catch (error) {
@@ -115,12 +98,289 @@ function App() {
     }
   }
 
-  const totalVotes = Object.values(results).reduce(
-    (sum, count) => sum + count,
-    0,
-  );
+  async function handleVote(pollId) {
+    try {
+      if (!walletAddress) {
+        alert("Please connect your wallet first!");
+        return;
+      }
 
-  const votedPolls = hasVoted ? 1 : 0;
+      const selectedOption = selectedOptions[pollId];
+
+      if (selectedOption === undefined) {
+        alert("Please select an option first!");
+        return;
+      }
+
+      if (votedPolls[pollId]) {
+        alert("You have already voted in this poll!");
+        return;
+      }
+
+      setLoading(true);
+
+      const contract = await getContractWithSigner();
+      const transaction = await contract.vote(pollId, selectedOption);
+
+      console.log("Transaction sent:", transaction.hash);
+      await transaction.wait();
+
+      setSelectedOptions((previous) => ({
+        ...previous,
+        [pollId]: undefined,
+      }));
+
+      await loadPolls(walletAddress);
+      alert("Your vote was submitted successfully!");
+    } catch (error) {
+      console.error("Voting failed:", error);
+
+      const message = (
+        error.shortMessage ||
+        error.reason ||
+        error.message ||
+        ""
+      ).toLowerCase();
+
+      if (message.includes("already voted")) {
+        alert("You have already voted in this poll!");
+        await loadPolls(walletAddress);
+      } else {
+        alert("Voting failed. Check the console for details.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function updateOption(index, value) {
+    setNewOptions((previous) =>
+      previous.map((option, i) => (i === index ? value : option)),
+    );
+  }
+
+  function addOption() {
+    if (newOptions.length < 6) {
+      setNewOptions((previous) => [...previous, ""]);
+    }
+  }
+
+  function removeOption(index) {
+    if (newOptions.length > 2) {
+      setNewOptions((previous) => previous.filter((_, i) => i !== index));
+    }
+  }
+
+  async function handleCreatePoll(event) {
+    event.preventDefault();
+
+    if (!walletAddress) {
+      alert("Please connect your wallet first!");
+      return;
+    }
+
+    const cleanOptions = newOptions.map((option) => option.trim());
+
+    if (!newTitle.trim() || !newDescription.trim()) {
+      alert("Please enter a title and description.");
+      return;
+    }
+
+    if (
+      cleanOptions.length < 2 ||
+      cleanOptions.length > 6 ||
+      cleanOptions.some((option) => !option)
+    ) {
+      alert("Please provide between 2 and 6 non-empty options.");
+      return;
+    }
+
+    if (new Date(newEndTime).getTime() <= Date.now()) {
+      alert("Please choose a closing date in the future.");
+      return;
+    }
+
+    try {
+      setCreatingPoll(true);
+
+      const endTime = Math.floor(new Date(newEndTime).getTime() / 1000);
+
+      const contract = await getContractWithSigner();
+
+      const transaction = await contract.createPoll(
+        newTitle.trim(),
+        newDescription.trim(),
+        cleanOptions,
+        endTime,
+      );
+
+      console.log("Poll creation transaction:", transaction.hash);
+      await transaction.wait();
+
+      setNewTitle("");
+      setNewDescription("");
+      setNewOptions(["", ""]);
+      setNewEndTime("");
+      setShowCreateForm(false);
+
+      await loadPolls(walletAddress);
+      alert("Your poll was created successfully!");
+    } catch (error) {
+      console.error("Poll creation failed:", error);
+      alert(
+        error.shortMessage ||
+          error.reason ||
+          "Could not create poll. Check the console for details.",
+      );
+    } finally {
+      setCreatingPoll(false);
+    }
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+
+  const activePolls = polls.filter((poll) => poll.endTime > now);
+  const pastPolls = polls.filter((poll) => poll.endTime <= now);
+
+  const totalVotes = polls.reduce((sum, poll) => sum + poll.totalVotes, 0);
+
+  const participatedCount = Object.values(votedPolls).filter(Boolean).length;
+
+  function renderPoll(poll) {
+    const hasVoted = Boolean(votedPolls[poll.id]);
+    const isActive = poll.endTime > now;
+    const selectedOption = selectedOptions[poll.id];
+
+    return (
+      <article className="poll-card" key={poll.id}>
+        <div className="poll-card-header">
+          <div className="poll-category">POLL #{poll.id + 1}</div>
+
+          <span className={isActive ? "active-badge" : "ended-badge"}>
+            <span className="status-dot" />
+            {isActive ? "Active" : "Ended"}
+          </span>
+        </div>
+
+        <h3>{poll.title}</h3>
+        <p className="poll-description">{poll.description}</p>
+
+        <div className="poll-meta">
+          <span>
+            ◉ {poll.totalVotes} {poll.totalVotes === 1 ? "vote" : "votes"}
+          </span>
+          <span>
+            {isActive
+              ? `Closes: ${new Date(poll.endTime * 1000).toLocaleString()}`
+              : `Ended: ${new Date(poll.endTime * 1000).toLocaleString()}`}
+          </span>
+        </div>
+
+        <div className="poll-divider" />
+
+        <div className="poll-content">
+          <div className="voting-area">
+            <h4>
+              {hasVoted
+                ? "Thank you for participating!"
+                : isActive
+                ? "Choose your option"
+                : "Voting has ended"}
+            </h4>
+
+            {hasVoted && (
+              <p className="voted-message">
+                You have already voted in this poll.
+              </p>
+            )}
+
+            <div className="options">
+              {poll.options.map((option, index) => (
+                <button
+                  key={index}
+                  className={`option ${
+                    selectedOption === index ? "selected" : ""
+                  }`}
+                  onClick={() =>
+                    setSelectedOptions((previous) => ({
+                      ...previous,
+                      [poll.id]: index,
+                    }))
+                  }
+                  disabled={!isActive || hasVoted || loading}
+                >
+                  <span className="option-radio">
+                    {selectedOption === index && (
+                      <span className="radio-inner" />
+                    )}
+                  </span>
+                  {option}
+                </button>
+              ))}
+            </div>
+
+            {isActive && (
+              <>
+                <button
+                  className="vote-button"
+                  onClick={() => handleVote(poll.id)}
+                  disabled={hasVoted || loading || selectedOption === undefined}
+                >
+                  {loading
+                    ? "Submitting vote..."
+                    : hasVoted
+                    ? "Already voted"
+                    : "Submit vote"}
+                </button>
+
+                {!walletAddress && (
+                  <p className="helper-text">
+                    Connect your wallet before submitting your vote.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="results">
+            <div className="results-heading">
+              <h4>Poll results</h4>
+              <span>{poll.totalVotes} total votes</span>
+            </div>
+
+            {poll.options.map((option, index) => {
+              const votes = poll.results[index] || 0;
+              const percentage =
+                poll.totalVotes === 0 ? 0 : (votes / poll.totalVotes) * 100;
+
+              return (
+                <div className="result-item" key={index}>
+                  <div className="result-label">
+                    <span>{option}</span>
+                    <span>
+                      {votes} ({percentage.toFixed(1)}%)
+                    </span>
+                  </div>
+
+                  <div className="progress-bar">
+                    <div
+                      className="progress"
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="poll-creator">
+          Created by: {poll.creator.slice(0, 6)}...
+          {poll.creator.slice(-4)}
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div className="app">
@@ -131,7 +391,17 @@ function App() {
         </a>
 
         <div className="header-actions">
-          <button className="create-button" type="button">
+          <button
+            className="create-button"
+            type="button"
+            onClick={() => {
+              if (!walletAddress) {
+                alert("Please connect your wallet before creating a poll.");
+                return;
+              }
+              setShowCreateForm(true);
+            }}
+          >
             <span>+</span> Create poll
           </button>
 
@@ -159,8 +429,8 @@ function App() {
 
           <div className="stats-panel">
             <div className="stat-item">
-              <span className="stat-number">1</span>
-              <span className="stat-label">Active poll</span>
+              <span className="stat-number">{activePolls.length}</span>
+              <span className="stat-label">Active polls</span>
             </div>
 
             <div className="stat-divider" />
@@ -173,7 +443,7 @@ function App() {
             <div className="stat-divider" />
 
             <div className="stat-item">
-              <span className="stat-number">{votedPolls}</span>
+              <span className="stat-number">{participatedCount}</span>
               <span className="stat-label">Polls participated</span>
             </div>
           </div>
@@ -185,120 +455,149 @@ function App() {
               <span className="eyebrow">HAVE YOUR SAY</span>
               <h2>Active polls</h2>
             </div>
-            <span className="poll-count">1 poll</span>
+            <span className="poll-count">
+              {activePolls.length} {activePolls.length === 1 ? "poll" : "polls"}
+            </span>
           </div>
 
-          <article className="poll-card">
-            <div className="poll-card-header">
-              <div className="poll-category">STUDENT LIFE</div>
-              <span className="active-badge">
-                <span className="status-dot" />
-                Active
+          {activePolls.length > 0 ? (
+            activePolls.map(renderPoll)
+          ) : (
+            <div className="empty-state">
+              <h3>No active polls yet</h3>
+              <p>Be the first to create a poll for your university!</p>
+            </div>
+          )}
+        </section>
+
+        {pastPolls.length > 0 && (
+          <section className="polls-section past-polls-section">
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">PREVIOUS POLLS</span>
+                <h2>Past polls</h2>
+              </div>
+              <span className="poll-count">
+                {pastPolls.length} {pastPolls.length === 1 ? "poll" : "polls"}
               </span>
             </div>
 
-            <h3>Which programming language do you prefer?</h3>
-            <p className="poll-description">
-              Choose your favourite programming language and see what other
-              students think.
-            </p>
+            {pastPolls.map(renderPoll)}
+          </section>
+        )}
+      </main>
 
-            <div className="poll-meta">
-              <span>
-                <span className="meta-icon">◉</span>
-                {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
-              </span>
-              <span>Open poll</span>
+      {showCreateForm && (
+        <div className="modal-overlay" onClick={() => setShowCreateForm(false)}>
+          <div
+            className="create-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div>
+                <span className="eyebrow">NEW POLL</span>
+                <h2>Create a poll</h2>
+              </div>
+              <button
+                className="modal-close"
+                onClick={() => setShowCreateForm(false)}
+                type="button"
+              >
+                ×
+              </button>
             </div>
 
-            <div className="poll-divider" />
+            <form onSubmit={handleCreatePoll}>
+              <label htmlFor="poll-title">Poll title</label>
+              <input
+                id="poll-title"
+                type="text"
+                placeholder="e.g. Which topic should we discuss?"
+                value={newTitle}
+                onChange={(event) => setNewTitle(event.target.value)}
+                required
+              />
 
-            <div className="poll-content">
-              <div className="voting-area">
-                <h4>
-                  {hasVoted
-                    ? "Thank you for participating!"
-                    : "Choose your option"}
-                </h4>
+              <label htmlFor="poll-description">Description</label>
+              <textarea
+                id="poll-description"
+                placeholder="Explain what this poll is about..."
+                value={newDescription}
+                onChange={(event) => setNewDescription(event.target.value)}
+                required
+                rows="3"
+              />
 
-                {hasVoted && (
-                  <p className="voted-message">
-                    You have already voted in this poll.
-                  </p>
-                )}
+              <div className="options-form-heading">
+                <label>Answer options</label>
+                <span>{newOptions.length}/6</span>
+              </div>
 
-                <div className="options">
-                  {options.map((option) => (
+              {newOptions.map((option, index) => (
+                <div className="option-input-row" key={index}>
+                  <input
+                    type="text"
+                    placeholder={`Option ${index + 1}`}
+                    value={option}
+                    onChange={(event) =>
+                      updateOption(index, event.target.value)
+                    }
+                    required
+                  />
+
+                  {newOptions.length > 2 && (
                     <button
-                      key={option}
-                      className={`option ${
-                        selectedOption === option ? "selected" : ""
-                      }`}
-                      onClick={() => setSelectedOption(option)}
-                      disabled={hasVoted || loading}
+                      type="button"
+                      className="remove-option-button"
+                      onClick={() => removeOption(index)}
                     >
-                      <span className="option-radio">
-                        {selectedOption === option && (
-                          <span className="radio-inner" />
-                        )}
-                      </span>
-                      {option}
+                      ×
                     </button>
-                  ))}
+                  )}
                 </div>
+              ))}
 
+              <button
+                type="button"
+                className="add-option-button"
+                onClick={addOption}
+                disabled={newOptions.length >= 6}
+              >
+                + Add option
+              </button>
+
+              <label htmlFor="poll-end-time">Poll closing date and time</label>
+              <input
+                id="poll-end-time"
+                type="datetime-local"
+                value={newEndTime}
+                onChange={(event) => setNewEndTime(event.target.value)}
+                min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+                required
+              />
+
+              <div className="modal-actions">
                 <button
-                  className="vote-button"
-                  onClick={handleVote}
-                  disabled={hasVoted || loading || !selectedOption}
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => setShowCreateForm(false)}
+                  disabled={creatingPoll}
                 >
-                  {loading
-                    ? "Submitting vote..."
-                    : hasVoted
-                    ? "Already voted"
-                    : "Submit vote"}
+                  Cancel
                 </button>
 
-                {!walletAddress && (
-                  <p className="helper-text">
-                    Connect your wallet before submitting your vote.
-                  </p>
-                )}
+                <button
+                  type="submit"
+                  className="vote-button"
+                  disabled={creatingPoll}
+                >
+                  {creatingPoll ? "Creating poll..." : "Create poll"}
+                </button>
               </div>
-
-              <div className="results">
-                <div className="results-heading">
-                  <h4>Poll results</h4>
-                  <span>{totalVotes} total votes</span>
-                </div>
-
-                {options.map((option) => {
-                  const percentage =
-                    totalVotes === 0 ? 0 : (results[option] / totalVotes) * 100;
-
-                  return (
-                    <div className="result-item" key={option}>
-                      <div className="result-label">
-                        <span>{option}</span>
-                        <span>
-                          {results[option]} ({percentage.toFixed(1)}%)
-                        </span>
-                      </div>
-
-                      <div className="progress-bar">
-                        <div
-                          className="progress"
-                          style={{ width: `${percentage}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </article>
-        </section>
-      </main>
+            </form>
+          </div>
+        </div>
+      )}
 
       <footer className="footer">
         UniversityVote · A student-powered voting platform

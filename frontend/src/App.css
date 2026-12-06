@@ -542,3 +542,226 @@ button {
     padding: 16px;
   }
 }
+
+
+/* Additional styles for multi-poll functionality */
+
+.ended-badge {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  color: #777b8d;
+  background: #f0f0f5;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ended-badge .status-dot {
+  background: #9699a8;
+}
+
+.empty-state {
+  padding: 45px 25px;
+  background: #ffffff;
+  border: 1px dashed #dcd9ff;
+  border-radius: 15px;
+  text-align: center;
+}
+
+.empty-state h3 {
+  margin: 0 0 10px;
+  color: #252943;
+  font-size: 19px;
+}
+
+.empty-state p {
+  margin: 0;
+  color: #777b8d;
+  font-size: 14px;
+}
+
+.past-polls-section {
+  margin-top: 55px;
+}
+
+.poll-creator {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #ececf2;
+  color: #85889a;
+  font-size: 12px;
+}
+
+/* Create poll modal */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(32, 36, 58, 0.45);
+}
+
+.create-modal {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 30px;
+  background: #ffffff;
+  border: 1px solid #e9eaf1;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(32, 36, 58, 0.15);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+
+.modal-header h2 {
+  margin: 8px 0 0;
+  color: #222640;
+  font-size: 24px;
+}
+
+.modal-close {
+  padding: 0 5px;
+  color: #85889a;
+  background: transparent;
+  border: none;
+  font-size: 27px;
+  cursor: pointer;
+}
+
+.create-modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.create-modal label {
+  margin-top: 10px;
+  color: #454960;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.create-modal input,
+.create-modal textarea {
+  width: 100%;
+  padding: 12px 13px;
+  color: #454960;
+  background: #ffffff;
+  border: 1px solid #e3e4ed;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.create-modal input:focus,
+.create-modal textarea:focus {
+  border-color: #655bea;
+  box-shadow: 0 0 0 3px rgba(101, 91, 234, 0.08);
+}
+
+.create-modal textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.options-form-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.options-form-heading span {
+  color: #85889a;
+  font-size: 12px;
+}
+
+.option-input-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.remove-option-button {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  color: #b42318;
+  background: #fff0ef;
+  border: 1px solid #ffd4d0;
+  border-radius: 8px;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.add-option-button {
+  align-self: flex-start;
+  padding: 7px 0;
+  color: #5146e5;
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-option-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.cancel-button {
+  padding: 12px 18px;
+  color: #55596e;
+  background: white;
+  border: 1px solid #e3e4ed;
+  border-radius: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modal-actions .vote-button {
+  width: auto;
+  margin: 0;
+  padding: 12px 20px;
+}
+
+@media (max-width: 600px) {
+  .create-modal {
+    padding: 22px;
+  }
+
+  .modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .modal-actions button {
+    width: 100%;
+  }
+
+  .poll-meta {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
